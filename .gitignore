@@ -1,0 +1,6 @@
+worker/config.json
+worker/logs/
+worker/worker.lock
+node_modules/
+tests/.tmp/
+worker/projetos.json

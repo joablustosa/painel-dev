@@ -1,0 +1,6 @@
+{
+  "apiUrl": "https://script.google.com/macros/s/SEU_ID/exec",
+  "chave": "cole a chave mostrada por configurar()",
+  "intervaloSegundos": 60,
+  "limiteMinutos": 120
+}

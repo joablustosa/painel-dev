@@ -1,0 +1,10 @@
+{
+  "name": "painel-dev",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node tests/servidor.mjs",
+    "worker": "node worker/worker.mjs",
+    "test": "node --test tests/api.test.mjs tests/worker.test.mjs"
+  }
+}

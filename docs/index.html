@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Painel Dev</title>
+<meta name="theme-color" content="#173b2f">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Painel Dev">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<main id="tela-instalar" class="cheia" hidden>
+  <img src="icons/192.png" alt="" width="88" height="88">
+  <h1>Instale o Painel Dev</h1>
+  <p>Ele fica na tela inicial do celular e abre como aplicativo.</p>
+  <button id="btn-instalar" class="primario" hidden>Instalar no celular</button>
+  <ol id="passos-instalar"></ol>
+  <button id="btn-navegador" class="discreto">Continuar no navegador</button>
+</main>
+
+<main id="tela-conectar" class="cheia" hidden>
+  <h1>Conecte ao seu Drive</h1>
+  <p>Cole os dados do Apps Script. Eles ficam guardados só neste aparelho.</p>
+  <form id="form-conectar">
+    <label>Link da API
+      <input name="url" type="url" required placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    </label>
+    <label>Chave de acesso
+      <input name="chave" type="password" required autocomplete="off">
+    </label>
+    <p class="erro" role="alert" hidden></p>
+    <button class="primario">Conectar</button>
+  </form>
+</main>
+
+<div id="tela-fila" hidden>
+  <header>
+    <div class="linha">
+      <h1>Painel Dev</h1>
+      <button id="btn-desconectar" class="discreto">Desconectar</button>
+    </div>
+    <p id="sinal"><span class="ponto"></span><span id="sinal-texto">Carregando…</span></p>
+  </header>
+  <nav id="filtros" aria-label="Filtrar por status"></nav>
+  <p id="aviso" class="erro" role="alert" hidden></p>
+  <main><ul id="lista"></ul><p id="vazio" hidden></p></main>
+  <button id="btn-nova" class="primario flutuante">Adicionar features</button>
+</div>
+
+<dialog id="dlg-form" aria-labelledby="form-titulo">
+  <form id="form-feature">
+    <h2 id="form-titulo">Adicionar features</h2>
+    <div id="modos" class="segmentos">
+      <label><input type="radio" name="modo" value="uma" checked><span>Uma</span></label>
+      <label><input type="radio" name="modo" value="lista"><span>Lista</span></label>
+    </div>
+    <div id="campos-uma">
+      <label>Título
+        <input name="titulo" maxlength="160" placeholder="Exportar relatório em CSV">
+      </label>
+      <label>Detalhes
+        <textarea name="detalhes" rows="6" maxlength="8000" placeholder="O que deve acontecer, regras e como saber que está pronto"></textarea>
+      </label>
+    </div>
+    <label id="campos-lista" hidden>Uma feature por linha
+      <textarea name="linhas" rows="9" placeholder="Exportar relatório em CSV&#10;Filtro por data na tela de rotas"></textarea>
+    </label>
+    <label>Projeto <select name="projeto" required></select></label>
+    <label class="marcar"><input type="checkbox" name="alta"> Prioridade alta (passa na frente da fila)</label>
+    <p class="erro" role="alert" hidden></p>
+    <div class="acoes">
+      <button type="button" class="secundario" data-fechar>Cancelar</button>
+      <button class="primario">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-detalhe" aria-labelledby="det-titulo">
+  <h2 id="det-titulo"></h2>
+  <p id="det-meta"></p>
+  <div id="det-motivo" class="motivo" hidden></div>
+  <p id="det-texto"></p>
+  <ol id="det-historico"></ol>
+  <p class="erro" role="alert" hidden></p>
+  <div id="det-acoes" class="acoes"></div>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
