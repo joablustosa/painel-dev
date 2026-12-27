@@ -10,8 +10,10 @@ const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TIPOS = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript',
   '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
+export const ACESSO = { usuario: 'teste', senha: 'senha-de-teste' };
+
 export function criarApi(arquivoDb) {
-  const props = new Map();
+  const props = new Map([['USUARIO', ACESSO.usuario], ['SENHA', ACESSO.senha]]);
   const arquivo = {
     getId: () => 'local',
     getBlob: () => ({ getDataAsString: () => fs.readFileSync(arquivoDb, 'utf8') }),
@@ -19,12 +21,15 @@ export function criarApi(arquivoDb) {
   };
   const ctx = vm.createContext({
     PropertiesService: { getScriptProperties: () => ({
-      getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
+      getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v),
+      deleteProperty: (k) => props.delete(k) }) },
     DriveApp: {
       createFile: (_n, t) => { if (!fs.existsSync(arquivoDb)) fs.writeFileSync(arquivoDb, t); return arquivo; },
       getFileById: () => arquivo },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    Utilities: { getUuid: () => crypto.randomUUID() },
+    Utilities: { getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: (alg, t) => crypto.createHash(alg).update(t, 'utf8').digest(),
+      base64Encode: (b) => b.toString('base64') },
     Logger: { log() {} },
     ContentService: { MimeType: { JSON: 'json' },
       createTextOutput: (t) => ({ t, setMimeType() { return this; } }) },
@@ -32,6 +37,7 @@ export function criarApi(arquivoDb) {
   vm.runInContext(fs.readFileSync(path.join(raiz, 'apps-script/Code.gs'), 'utf8'), ctx);
   ctx.configurar();
   return {
+    props,
     chave: props.get('CHAVE'),
     postar: (texto) => ctx.doPost({ postData: { contents: texto } }).t,
   };
@@ -64,5 +70,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.mkdirSync(tmp, { recursive: true });
   const s = await iniciar(path.join(tmp, 'dev-db.json'), 4173);
   fs.writeFileSync(path.join(tmp, 'conexao.json'), JSON.stringify({ url: s.url, chave: s.chave }));
-  console.log('Painel em http://localhost:4173, conexão em tests/.tmp/conexao.json');
+  console.log(`Painel em http://localhost:4173, API em http://localhost:4173/api, login ${ACESSO.usuario} / ${ACESSO.senha}`);
 }

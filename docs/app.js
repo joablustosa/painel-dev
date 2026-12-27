@@ -8,7 +8,7 @@ const ATUALIZAR_MS = 20_000;
 const guardar = (k, v) => localStorage.setItem(`painel.${k}`, JSON.stringify(v));
 const lerLocal = (k) => { try { return JSON.parse(localStorage.getItem(`painel.${k}`)); } catch { return null; } };
 
-let conexao = lerLocal('conexao');
+let conexao = lerLocal('conexao'); // { url, sessao }; a senha não é guardada
 let dados = lerLocal('dados') ?? { features: [], projetos: [], visto_em: null };
 let filtro = 'todas';
 let editando = null;  // feature aberta no formulário
@@ -21,17 +21,22 @@ async function api(acao, corpo = {}, con = conexao) {
   try {
     // text/plain evita o preflight, que o Apps Script não responde.
     r = await fetch(con.url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ ...corpo, acao, chave: con.chave }) });
+      body: JSON.stringify({ ...corpo, acao, sessao: con.sessao }) });
     r = await r.json();
   } catch {
     throw new Error('Sem resposta da API. Confira a internet e tente de novo.');
+  }
+  if (r.codigo === 'sessao' && con === conexao) {
+    esquecer();
+    entrar();
+    erroEm($('#form-entrar'), 'Seu acesso expirou. Entre de novo.');
   }
   if (!r.ok) throw new Error(r.erro);
   return r;
 }
 
 function mostrar(tela) {
-  for (const t of ['instalar', 'conectar', 'fila']) $(`#tela-${t}`).hidden = t !== tela;
+  for (const t of ['instalar', 'entrar', 'fila']) $(`#tela-${t}`).hidden = t !== tela;
 }
 function erroEm(raiz, texto) {
   const p = $('.erro', raiz);
@@ -80,28 +85,35 @@ $('#btn-instalar').onclick = async () => {
 };
 $('#btn-navegador').onclick = () => { sessionStorage.setItem('painel.navegador', '1'); entrar(); };
 
-// ---------- conexão ----------
-$('#form-conectar').onsubmit = async (e) => {
+// ---------- login ----------
+function esquecer() {
+  conexao = null;
+  dados = { features: [], projetos: [], visto_em: null };
+  localStorage.removeItem('painel.conexao');
+  localStorage.removeItem('painel.dados');
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  $('#lista').replaceChildren();
+}
+$('#form-entrar').onsubmit = async (e) => {
   e.preventDefault();
   const form = e.target, botao = $('button', form);
-  const con = { url: form.url.value.trim(), chave: form.chave.value.trim() };
+  const url = form.url.value.trim();
   erroEm(form);
   botao.disabled = true;
   try {
-    receber(await api('listar', {}, con));
-    conexao = con;
-    guardar('conexao', con);
+    const { sessao } = await api('entrar', { usuario: form.usuario.value, senha: form.senha.value }, { url });
+    conexao = { url, sessao };
+    guardar('conexao', conexao);
+    guardar('url', url);
     form.reset();
     entrar();
   } catch (erro) { erroEm(form, erro.message); }
   botao.disabled = false;
 };
-$('#btn-desconectar').onclick = () => {
-  if (!confirm('Desconectar este aparelho? As features continuam no Drive.')) return;
-  localStorage.removeItem('painel.conexao');
-  localStorage.removeItem('painel.dados');
-  conexao = null;
-  dados = { features: [], projetos: [], visto_em: null };
+$('#btn-sair').onclick = () => {
+  if (!confirm('Sair do Painel Dev neste aparelho?')) return;
+  api('sair', {}, { ...conexao }).catch(() => {});
+  esquecer();
   entrar();
 };
 
@@ -120,6 +132,7 @@ async function atualizar() {
     if (conexao !== usada) return;
     receber(r);
   } catch (e) { aviso = e.message; }
+  if (!conexao) return;
   $('#aviso').textContent = aviso;
   $('#aviso').hidden = !aviso;
   desenhar();
@@ -271,7 +284,11 @@ function entrar() {
     }
     return mostrar('instalar');
   }
-  if (!conexao) return mostrar('conectar');
+  if (!conexao) {
+    clearTimeout(relogio);
+    $('#form-entrar').url.value = lerLocal('url') ?? '';
+    return mostrar('entrar');
+  }
   mostrar('fila');
   desenhar();
   atualizar();

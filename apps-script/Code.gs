@@ -1,6 +1,11 @@
 /**
  * API do Painel Dev. O banco é o arquivo "painel-dev-features.json" no Google Drive.
- * Rode configurar() uma vez no editor: cria o arquivo e mostra a chave de acesso.
+ *
+ * Antes de rodar configurar(), crie em Configurações do projeto > Propriedades do script:
+ *   USUARIO  o usuário do app
+ *   SENHA    a senha do app (configurar() troca por um hash e apaga o texto)
+ * configurar() cria o arquivo no Drive e mostra a chave do worker.
+ * O app entra com usuário e senha; só o worker usa a chave.
  *
  * Fluxo: novo -> em_progresso -> finalizado_em_pr
  *                      \-> bloqueado -> novo (reenviada pelo app)
@@ -8,6 +13,11 @@
 var ARQUIVO = 'painel-dev-features.json';
 var PR_VALIDO = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 var ID_VALIDO = /^[a-z0-9-]{8,64}$/;
+var ACOES_DO_APP = ['listar', 'criar', 'editar', 'reenviar', 'excluir'];
+var DIAS_SESSAO = 90;
+var MAX_SESSOES = 20;
+var MAX_ERROS = 5;
+var MINUTOS_BLOQUEIO = 15;
 
 function configurar() {
   var props = PropertiesService.getScriptProperties();
@@ -17,14 +27,26 @@ function configurar() {
     props.setProperty('ARQUIVO_ID', arquivo.getId());
   }
   if (!props.getProperty('CHAVE')) trocarChave();
-  Logger.log('Chave de acesso: ' + props.getProperty('CHAVE'));
+  var senha = props.getProperty('SENHA');
+  if (senha) {
+    var sal = Utilities.getUuid();
+    props.setProperty('SENHA_SAL', sal);
+    props.setProperty('SENHA_HASH', hash_(sal + senha));
+    props.deleteProperty('SENHA');
+    props.deleteProperty('SESSOES'); // senha nova encerra os acessos antigos
+    props.deleteProperty('ERROS');
+  }
+  if (!props.getProperty('USUARIO') || !props.getProperty('SENHA_HASH')) {
+    throw new Error('Crie as propriedades USUARIO e SENHA e rode configurar() de novo.');
+  }
+  Logger.log('Login do app configurado. Chave do worker: ' + props.getProperty('CHAVE'));
 }
 
-/** Gera outra chave e invalida a anterior. Use se a chave vazar. */
+/** Gera outra chave do worker e invalida a anterior. Use se a chave vazar. */
 function trocarChave() {
   var chave = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
   PropertiesService.getScriptProperties().setProperty('CHAVE', chave);
-  Logger.log('Nova chave de acesso: ' + chave);
+  Logger.log('Nova chave do worker: ' + chave);
 }
 
 function doGet() {
@@ -35,12 +57,14 @@ function doPost(e) {
   try {
     var pedido = JSON.parse(e.postData.contents);
     var props = PropertiesService.getScriptProperties();
-    var chave = props.getProperty('CHAVE');
-    if (!chave || pedido.chave !== chave) throw new Error('Chave de acesso inválida.');
-    if (!Object.prototype.hasOwnProperty.call(ACOES, pedido.acao)) throw new Error('Ação desconhecida.');
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
+      if (pedido.acao === 'entrar') return responder_(entrar_(pedido, props));
+      if (pedido.acao === 'sair') return responder_(sair_(pedido, props));
+      var recusa = autorizar_(pedido, props);
+      if (recusa) return responder_(recusa);
+      if (!Object.prototype.hasOwnProperty.call(ACOES, pedido.acao)) throw new Error('Ação desconhecida.');
       var arquivo = DriveApp.getFileById(props.getProperty('ARQUIVO_ID'));
       var texto = arquivo.getBlob().getDataAsString('UTF-8');
       var db = JSON.parse(texto);
@@ -55,6 +79,65 @@ function doPost(e) {
   } catch (erro) {
     return responder_({ ok: false, erro: String(erro.message || erro) });
   }
+}
+
+// ---- acesso ----
+
+/** A chave (worker) libera tudo; a sessão (app) libera só as ações do app. */
+function autorizar_(p, props) {
+  if (p.chave) {
+    return p.chave === props.getProperty('CHAVE') ? null : { ok: false, erro: 'Chave de acesso inválida.' };
+  }
+  var validade = p.sessao ? sessoes_(props)[hash_(String(p.sessao))] : 0;
+  if (!validade) return { ok: false, codigo: 'sessao', erro: 'Entre com usuário e senha.' };
+  if (ACOES_DO_APP.indexOf(p.acao) < 0) return { ok: false, erro: 'Ação não permitida.' };
+  return null;
+}
+
+function entrar_(p, props) {
+  var erros = JSON.parse(props.getProperty('ERROS') || '{"n":0,"ate":0}');
+  if (erros.ate > Date.now()) {
+    return { ok: false, erro: 'Muitas tentativas. Tente de novo em ' +
+      Math.ceil((erros.ate - Date.now()) / 60000) + ' min.' };
+  }
+  var esperado = props.getProperty('SENHA_HASH');
+  var usuario = String(props.getProperty('USUARIO') || '').trim().toLowerCase();
+  var certo = esperado && usuario &&
+    String(p.usuario || '').trim().toLowerCase() === usuario &&
+    hash_(props.getProperty('SENHA_SAL') + String(p.senha || '')) === esperado;
+  if (!certo) {
+    erros.n += 1;
+    if (erros.n >= MAX_ERROS) erros = { n: 0, ate: Date.now() + MINUTOS_BLOQUEIO * 60000 };
+    props.setProperty('ERROS', JSON.stringify(erros));
+    return { ok: false, erro: 'Usuário ou senha incorretos.' };
+  }
+  props.deleteProperty('ERROS');
+  var token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  var sessoes = sessoes_(props);
+  sessoes[hash_(token)] = Date.now() + DIAS_SESSAO * 86400000;
+  Object.keys(sessoes).sort(function (a, b) { return sessoes[b] - sessoes[a]; })
+    .slice(MAX_SESSOES).forEach(function (h) { delete sessoes[h]; });
+  props.setProperty('SESSOES', JSON.stringify(sessoes));
+  return { ok: true, sessao: token };
+}
+
+function sair_(p, props) {
+  var sessoes = sessoes_(props);
+  delete sessoes[hash_(String(p.sessao || ''))];
+  props.setProperty('SESSOES', JSON.stringify(sessoes));
+  return { ok: true };
+}
+
+/** Sessões válidas: hash do token -> validade. */
+function sessoes_(props) {
+  var todas = JSON.parse(props.getProperty('SESSOES') || '{}');
+  Object.keys(todas).forEach(function (h) { if (todas[h] < Date.now()) delete todas[h]; });
+  return todas;
+}
+
+function hash_(texto) {
+  return Utilities.base64Encode(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texto, Utilities.Charset.UTF_8));
 }
 
 var ACOES = {

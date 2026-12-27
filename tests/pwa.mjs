@@ -25,7 +25,7 @@ const { installabilityErrors } = await cdp('Page.getInstallabilityErrors');
 const manifesto = await cdp('Page.getAppManifest');
 await cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
 await cdp('Page.reload'); await espera(1500);
-const offline = await js("document.title + ' | ' + !document.querySelector('#tela-conectar').hidden");
+const offline = await js("document.title + ' | ' + !document.querySelector('#tela-entrar').hidden");
 console.log(JSON.stringify({ sw, installabilityErrors, errosManifesto: manifesto.errors, offline }, null, 2));
 clearTimeout(limite);
 await cdp('Browser.close');

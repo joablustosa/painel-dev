@@ -24,18 +24,22 @@
   <button id="btn-navegador" class="discreto">Continuar no navegador</button>
 </main>
 
-<main id="tela-conectar" class="cheia" hidden>
-  <h1>Conecte ao seu Drive</h1>
-  <p>Cole os dados do Apps Script. Eles ficam guardados só neste aparelho.</p>
-  <form id="form-conectar">
+<main id="tela-entrar" class="cheia" hidden>
+  <img src="icons/192.png" alt="" width="72" height="72">
+  <h1>Entrar no Painel Dev</h1>
+  <form id="form-entrar">
+    <label>Usuário
+      <input name="usuario" required autocomplete="username" autocapitalize="none" spellcheck="false">
+    </label>
+    <label>Senha
+      <input name="senha" type="password" required autocomplete="current-password">
+    </label>
     <label>Link da API
       <input name="url" type="url" required placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
     </label>
-    <label>Chave de acesso
-      <input name="chave" type="password" required autocomplete="off">
-    </label>
+    <p>O link é pedido só na primeira vez neste aparelho.</p>
     <p class="erro" role="alert" hidden></p>
-    <button class="primario">Conectar</button>
+    <button class="primario">Entrar</button>
   </form>
 </main>
 
@@ -43,7 +47,7 @@
   <header>
     <div class="linha">
       <h1>Painel Dev</h1>
-      <button id="btn-desconectar" class="discreto">Desconectar</button>
+      <button id="btn-sair" class="discreto">Sair</button>
     </div>
     <p id="sinal"><span class="ponto"></span><span id="sinal-texto">Carregando…</span></p>
   </header>

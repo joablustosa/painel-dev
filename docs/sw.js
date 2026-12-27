@@ -1,5 +1,5 @@
 // Guarda a casca do app para abrir sem internet. Os dados vêm sempre da API.
-const CACHE = 'painel-dev-v1';
+const CACHE = 'painel-dev-v2';
 const CASCA = ['./', 'estilo.css', 'app.js', 'manifest.webmanifest', 'icons/192.png'];
 
 self.addEventListener('install', (e) => {
